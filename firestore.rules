@@ -1,0 +1,222 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ==========================================
+    // FUNCIONES DE ROLES
+    // ==========================================
+
+    function esAdministrador() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == "administrador";
+    }
+
+    function esRepartidor() {
+      return request.auth != null
+        && get(/databases/$(database)/documents/usuarios/$(request.auth.uid)).data.rol == "repartidor";
+    }
+
+    // ==========================================
+    // USUARIOS
+    // ==========================================
+
+    match /usuarios/{uid} {
+
+      allow read: if request.auth != null
+        && (
+          request.auth.uid == uid
+          || esAdministrador()
+        );
+
+      allow create: if request.auth != null
+        && request.auth.uid == uid
+        && request.resource.data.rol == "cliente";
+
+      allow update: if request.auth != null
+        && (
+          (
+            request.auth.uid == uid
+            && request.resource.data.rol == resource.data.rol
+          )
+          || esAdministrador()
+        );
+
+      allow delete: if esAdministrador();
+    }
+
+    // ==========================================
+    // PRODUCTOS
+    // ==========================================
+
+    match /productos/{doc} {
+
+      allow read: if request.auth != null;
+
+      allow create, update, delete: if esAdministrador();
+    }
+
+    // ==========================================
+    // PEDIDOS
+    // ==========================================
+
+    match /pedidos/{doc} {
+
+      // Comprobar que el repartidor tiene asignado
+      // este pedido y que es de tipo delivery.
+      function esRepartidorAsignado() {
+        return esRepartidor()
+          && resource.data.repartidor_id == request.auth.uid
+          && resource.data.tipo_entrega == "delivery";
+      }
+
+      // ==========================================
+      // INICIAR ENTREGA
+      // ==========================================
+
+      function puedeIniciarEntrega() {
+
+        let cambios = request.resource.data.diff(resource.data).affectedKeys();
+        let historial = request.resource.data.historial;
+
+        return esRepartidorAsignado()
+
+          && resource.data.estado == "en_preparacion"
+
+          && request.resource.data.estado == "en_camino"
+
+          && cambios.hasAll([
+            "estado",
+            "tiempo_estimado_minutos",
+            "fecha_salida",
+            "actualizadoPor",
+            "fechaActualizacion",
+            "historial"
+          ])
+
+          && cambios.hasOnly([
+            "estado",
+            "tiempo_estimado_minutos",
+            "fecha_salida",
+            "actualizadoPor",
+            "fechaActualizacion",
+            "historial"
+          ])
+
+          && request.resource.data.tiempo_estimado_minutos
+             in [5, 10, 15, 20, 30, 45, 60]
+
+          && request.resource.data.fecha_salida == request.time
+
+          && request.resource.data.fechaActualizacion == request.time
+
+          && request.resource.data.actualizadoPor == request.auth.uid
+
+          && historial.size() == resource.data.historial.size() + 1
+
+          && historial[historial.size() - 1].estado == "en_camino"
+
+          && historial[historial.size() - 1].usuarioId == request.auth.uid;
+      }
+
+      // ==========================================
+      // FINALIZAR ENTREGA
+      // ==========================================
+
+      function puedeFinalizarEntrega() {
+
+        let cambios = request.resource.data.diff(resource.data).affectedKeys();
+        let historial = request.resource.data.historial;
+
+        return esRepartidorAsignado()
+
+          && resource.data.estado == "en_camino"
+
+          && request.resource.data.estado == "entregado"
+
+          && cambios.hasAll([
+            "estado",
+            "fecha_entrega",
+            "actualizadoPor",
+            "fechaActualizacion",
+            "historial"
+          ])
+
+          && cambios.hasOnly([
+            "estado",
+            "fecha_entrega",
+            "actualizadoPor",
+            "fechaActualizacion",
+            "historial"
+          ])
+
+          && request.resource.data.fecha_entrega == request.time
+
+          && request.resource.data.fechaActualizacion == request.time
+
+          && request.resource.data.actualizadoPor == request.auth.uid
+
+          && historial.size() == resource.data.historial.size() + 1
+
+          && historial[historial.size() - 1].estado == "entregado"
+
+          && historial[historial.size() - 1].usuarioId == request.auth.uid;
+      }
+
+      // CONSULTAR PEDIDOS
+      allow read: if request.auth != null
+        && (
+          resource.data.cliente_id == request.auth.uid
+          || esAdministrador()
+          || esRepartidorAsignado()
+        );
+
+      // CREAR PEDIDOS
+      allow create: if request.auth != null
+        && request.resource.data.cliente_id == request.auth.uid;
+
+      // ACTUALIZAR PEDIDOS
+      // Administrador: permisos existentes.
+      // Repartidor: únicamente iniciar o finalizar su entrega.
+      allow update: if esAdministrador()
+        || puedeIniciarEntrega()
+        || puedeFinalizarEntrega();
+
+      allow delete: if false;
+    }
+
+    // ==========================================
+    // TRANSFERENCIAS
+    // ==========================================
+
+    match /transferencias/{pedidoId} {
+
+      // Solo el administrador puede consultar.
+      allow read: if esAdministrador();
+
+      // El cliente registra la transferencia
+      // únicamente para su propio pedido.
+      allow create: if request.auth != null
+
+        && request.resource.data.cliente_id == request.auth.uid
+
+        && request.resource.data.pedido_id == pedidoId
+
+        && getAfter(
+          /databases/$(database)/documents/pedidos/$(pedidoId)
+        ).data.cliente_id == request.auth.uid
+
+        && getAfter(
+          /databases/$(database)/documents/pedidos/$(pedidoId)
+        ).data.forma_pago == "transferencia"
+
+        && request.resource.data.estado_verificacion == "pendiente";
+
+      // Solo el administrador puede verificar.
+      allow update: if esAdministrador();
+
+      allow delete: if false;
+    }
+  }
+}

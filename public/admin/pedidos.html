@@ -1,0 +1,920 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <title>Pedidos — Papelería ULEAM</title>
+
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body>
+
+<nav class="navbar navbar-dark" style="background-color:#174A7E">
+  <div class="container-fluid">
+
+    <a class="navbar-brand fw-bold" href="dashboard.html">
+      <i class="bi bi-journal-bookmark-fill"></i>
+      Admin — Papelería ULEAM
+    </a>
+
+    <div class="navbar-nav flex-row gap-3">
+
+      <a class="nav-link text-white" href="dashboard.html">Dashboard</a>
+      <a class="nav-link text-white" href="productos.html">Productos</a>
+      <a class="nav-link text-white" href="pedidos.html">Pedidos</a>
+      <a class="nav-link text-white" href="../catalogo.html">Ver sitio</a>
+      <a class="nav-link text-white" href="#" onclick="cerrarSesion()">Salir</a>
+
+    </div>
+  </div>
+</nav>
+
+<div class="container py-4">
+
+  <h4 class="fw-bold text-primary mb-3">
+    <i class="bi bi-bag-check"></i> Gestión de pedidos
+  </h4>
+
+  <div class="mb-3">
+
+    <label class="form-label fw-semibold">
+      Filtrar pedidos por estado
+    </label>
+
+    <select
+      id="filtro-estado"
+      class="form-select"
+      style="max-width:280px"
+      onchange="cargarPedidos()">
+
+      <option value="">Todos los estados</option>
+      <option value="pendiente">Pendiente</option>
+      <option value="confirmado">Confirmado</option>
+      <option value="en_preparacion">En Preparación</option>
+      <option value="en_camino">En Camino</option>
+      <option value="listo_para_retirar">Listo para retirar</option>
+      <option value="entregado">Entregado</option>
+      <option value="cancelado">Cancelado</option>
+
+    </select>
+
+  </div>
+
+  <div class="card shadow-sm border-0">
+
+    <div id="tabla-pedidos">
+
+      <div class="p-4 text-center">
+        <div class="spinner-border text-primary"></div>
+        <p class="text-muted mt-2 mb-0">Cargando pedidos...</p>
+      </div>
+
+    </div>
+
+  </div>
+
+</div>
+
+<script src="../js/firebase-config.js"></script>
+<script src="../js/auth.js"></script>
+<script src="../js/db.js"></script>
+
+<script>
+
+  protegerPagina(["administrador"]);
+
+  const colorEstado = {
+    pendiente: "warning",
+    confirmado: "info",
+    en_preparacion: "primary",
+    en_camino: "secondary",
+    listo_para_retirar: "info",
+    entregado: "success",
+    cancelado: "danger"
+  };
+
+  // ==========================================
+  // ASIGNAR REPARTIDOR A UN PEDIDO
+  // ==========================================
+
+  async function asignarRepartidorPedido(pedidoId, repartidorId) {
+
+    if (!repartidorId) return;
+
+    try {
+
+      await asignarRepartidor(pedidoId, repartidorId);
+
+      mostrarToast("Repartidor asignado correctamente.");
+
+      await cargarPedidos();
+
+    } catch (error) {
+
+      console.error("Error al asignar repartidor:", error);
+
+      mostrarToast(
+        "No se pudo asignar el repartidor: " + error.message,
+        "danger"
+      );
+
+      await cargarPedidos();
+
+    }
+
+  }
+
+  async function iniciarPagina() {
+
+    cargarNavbar();
+    await cargarPedidos();
+
+  }
+
+  // ==========================================
+  // ESCAPAR TEXTO HTML
+  // ==========================================
+
+  function escaparHTML(valor) {
+
+    return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
+      "&": "&amp;",
+      "<": "&lt;",
+      ">": "&gt;",
+      '"': "&quot;",
+      "'": "&#39;"
+    })[caracter]);
+
+  }
+
+  // ==========================================
+  // OBTENER DATOS DE LOS PRODUCTOS
+  // ==========================================
+
+  async function obtenerDetallesProductos(pedido) {
+
+    const productos = pedido.productos || [];
+
+    const detalles = await Promise.all(
+      productos.map(async item => {
+
+        if (item.nombre !== undefined) {
+
+          return {
+            nombre: item.nombre,
+            cantidad: Number(item.cantidad || 0),
+            precio: Number(item.precio || 0),
+            subtotal: Number(item.subtotal || 0),
+            definitivo: true
+          };
+
+        }
+
+        try {
+
+          const documento = await db.collection("productos")
+            .doc(item.productoId)
+            .get();
+
+          if (!documento.exists) {
+
+            return {
+              nombre: "Producto no disponible",
+              cantidad: Number(item.cantidad || 0),
+              precio: 0,
+              subtotal: 0,
+              definitivo: false
+            };
+
+          }
+
+          const producto = documento.data();
+          const precio = Number(producto.precio || 0);
+          const cantidad = Number(item.cantidad || 0);
+
+          return {
+            nombre: producto.nombre || "Producto sin nombre",
+            cantidad,
+            precio,
+            subtotal: precio * cantidad,
+            definitivo: false
+          };
+
+        } catch (error) {
+
+          console.error("Error al consultar producto:", error);
+
+          return {
+            nombre: "No se pudo consultar el producto",
+            cantidad: Number(item.cantidad || 0),
+            precio: 0,
+            subtotal: 0,
+            definitivo: false
+          };
+
+        }
+
+      })
+    );
+
+    return detalles;
+
+  }
+
+  // ==========================================
+  // CONSULTAR TRANSFERENCIA PRIVADA
+  // ==========================================
+
+  async function obtenerTransferencia(pedidoId) {
+
+    const documento = await db.collection("transferencias")
+      .doc(pedidoId)
+      .get();
+
+    if (!documento.exists) {
+      return null;
+    }
+
+    return documento.data();
+
+  }
+
+  // ==========================================
+  // MARCAR TRANSFERENCIA COMO VERIFICADA
+  // ==========================================
+
+  async function verificarTransferencia(pedidoId) {
+
+    const confirmar = confirm(
+      "¿Confirmas que revisaste la transferencia y que el pago fue recibido correctamente?"
+    );
+
+    if (!confirmar) return;
+
+    try {
+
+      const referencia = db.collection("transferencias")
+        .doc(pedidoId);
+
+      const documento = await referencia.get();
+
+      if (!documento.exists) {
+        throw new Error("No se encontraron los datos de la transferencia.");
+      }
+
+      const transferencia = documento.data();
+
+      if (transferencia.estado_verificacion === "verificada") {
+
+        mostrarToast("Esta transferencia ya está verificada.", "info");
+        return;
+
+      }
+
+      await referencia.update({
+
+        estado_verificacion: "verificada",
+
+        verificado_por: auth.currentUser.uid,
+
+        fecha_verificacion:
+          firebase.firestore.FieldValue.serverTimestamp()
+
+      });
+
+      mostrarToast("Transferencia verificada correctamente.");
+
+      // Volver a cargar los detalles actualizados.
+      const contenedor = document.getElementById(
+        "detalles-" + pedidoId
+      );
+
+      if (contenedor) {
+        contenedor.dataset.cargado = "false";
+        await verDetalles(pedidoId);
+      }
+
+    } catch (error) {
+
+      console.error("Error al verificar transferencia:", error);
+
+      mostrarToast(
+        "No se pudo verificar la transferencia: " + error.message,
+        "danger"
+      );
+
+    }
+
+  }
+
+  // ==========================================
+  // MOSTRAR DETALLES DEL PEDIDO
+  // ==========================================
+
+  async function verDetalles(pedidoId) {
+
+    const contenedor = document.getElementById(
+      "detalles-" + pedidoId
+    );
+
+    if (!contenedor) return;
+
+    if (contenedor.dataset.cargado === "true") {
+
+      contenedor.classList.toggle("d-none");
+      return;
+
+    }
+
+    contenedor.innerHTML = `
+      <div class="p-3 text-center">
+        <div class="spinner-border spinner-border-sm text-primary"></div>
+        <span class="text-muted ms-2">Consultando información...</span>
+      </div>
+    `;
+
+    contenedor.classList.remove("d-none");
+
+    try {
+
+      const documento = await db.collection("pedidos")
+        .doc(pedidoId)
+        .get();
+
+      if (!documento.exists) {
+        throw new Error("El pedido ya no existe.");
+      }
+
+      const pedido = documento.data();
+
+      const detalles = await obtenerDetallesProductos(pedido);
+
+      const esConfirmado = pedido.stock_descontado === true;
+
+      const direccion = pedido.direccion_entrega || "";
+
+      // Consultar transferencia únicamente cuando corresponde.
+      let transferencia = null;
+
+      if (pedido.forma_pago === "transferencia") {
+        transferencia = await obtenerTransferencia(pedidoId);
+      }
+
+      const transferenciaVerificada =
+        transferencia?.estado_verificacion === "verificada";
+
+      contenedor.innerHTML = `
+
+        <div class="bg-light border rounded p-3">
+
+          <h6 class="fw-bold text-primary mb-3">
+            <i class="bi bi-receipt"></i>
+            Detalles del pedido
+          </h6>
+
+          <div class="table-responsive">
+
+            <table class="table table-sm table-bordered bg-white align-middle">
+
+              <thead class="table-primary">
+                <tr>
+                  <th>Producto</th>
+                  <th class="text-center">Cantidad</th>
+                  <th class="text-end">Precio unitario</th>
+                  <th class="text-end">Subtotal</th>
+                </tr>
+              </thead>
+
+              <tbody>
+
+                ${detalles.map(item => `
+
+                  <tr>
+                    <td>${escaparHTML(item.nombre)}</td>
+
+                    <td class="text-center">
+                      ${item.cantidad}
+                    </td>
+
+                    <td class="text-end">
+                      ${fmt(item.precio)}
+                    </td>
+
+                    <td class="text-end fw-semibold">
+                      ${fmt(item.subtotal)}
+                    </td>
+                  </tr>
+
+                `).join("")}
+
+              </tbody>
+
+            </table>
+
+          </div>
+
+          <div class="row g-3">
+
+            <div class="col-md-4">
+              <small class="text-muted d-block">Tipo de entrega</small>
+              <strong>
+                ${pedido.tipo_entrega === "retiro"
+                  ? "Retiro en local"
+                  : "Delivery"}
+              </strong>
+            </div>
+
+            <div class="col-md-4">
+              <small class="text-muted d-block">Forma de pago</small>
+              <strong>
+                ${escaparHTML(pedido.forma_pago || "No especificada")}
+              </strong>
+            </div>
+
+            <div class="col-md-4">
+              <small class="text-muted d-block">Estado del inventario</small>
+              <strong>
+                ${esConfirmado
+                  ? "Existencias descontadas"
+                  : "Existencias sin descontar"}
+              </strong>
+            </div>
+
+            ${direccion ? `
+              <div class="col-12">
+                <small class="text-muted d-block">Dirección de entrega</small>
+                <strong>${escaparHTML(direccion)}</strong>
+              </div>
+            ` : ""}
+
+          </div>
+
+          ${pedido.forma_pago === "transferencia" ? `
+
+            <hr>
+
+            <div class="border rounded bg-white p-3">
+
+              <h6 class="fw-bold text-primary mb-3">
+                <i class="bi bi-bank"></i>
+                Información de la transferencia
+              </h6>
+
+              ${transferencia ? `
+
+                <div class="row g-3">
+
+                  <div class="col-md-6">
+
+                    <small class="text-muted d-block">
+                      Titular de la cuenta de origen
+                    </small>
+
+                    <strong>
+                      ${escaparHTML(transferencia.titular_origen)}
+                    </strong>
+
+                  </div>
+
+                  <div class="col-md-6">
+
+                    <small class="text-muted d-block">
+                      Número de comprobante o referencia
+                    </small>
+
+                    <strong>
+                      ${escaparHTML(transferencia.referencia)}
+                    </strong>
+
+                  </div>
+
+                  <div class="col-md-6">
+
+                    <small class="text-muted d-block">
+                      Fecha de transferencia
+                    </small>
+
+                    <strong>
+                      ${escaparHTML(transferencia.fecha)}
+                    </strong>
+
+                  </div>
+
+                  <div class="col-md-6">
+
+                    <small class="text-muted d-block">
+                      Estado de verificación
+                    </small>
+
+                    ${transferenciaVerificada
+                      ? `
+                        <span class="badge bg-success">
+                          <i class="bi bi-check-circle"></i>
+                          Transferencia verificada
+                        </span>
+                      `
+                      : `
+                        <span class="badge bg-warning text-dark">
+                          <i class="bi bi-clock"></i>
+                          Pendiente de verificar
+                        </span>
+                      `}
+
+                  </div>
+
+                </div>
+
+                ${!transferenciaVerificada ? `
+
+                  <button
+                    type="button"
+                    class="btn btn-success btn-sm mt-3"
+                    onclick="verificarTransferencia('${pedidoId}')">
+
+                    <i class="bi bi-check-circle"></i>
+                    Marcar transferencia como verificada
+
+                  </button>
+
+                  <p class="text-muted small mt-2 mb-0">
+                    Verifica primero que el dinero haya sido recibido
+                    correctamente en la cuenta bancaria.
+                  </p>
+
+                ` : `
+
+                  <div class="alert alert-success mt-3 mb-0">
+                    <i class="bi bi-check-circle-fill"></i>
+                    El administrador ha verificado esta transferencia.
+                  </div>
+
+                `}
+
+              ` : `
+
+                <div class="alert alert-danger mb-0">
+                  <i class="bi bi-exclamation-triangle"></i>
+                  No se encontraron los datos privados de esta transferencia.
+                  No confirmes el pedido hasta resolverlo.
+                </div>
+
+              `}
+
+            </div>
+
+          ` : ""}
+
+          <hr>
+
+          <div class="d-flex justify-content-between align-items-center">
+
+            <span class="fw-bold">Total del pedido:</span>
+
+            <span class="fs-5 fw-bold text-primary">
+              ${esConfirmado
+                ? fmt(pedido.total || 0)
+                : "Pendiente de confirmación"}
+            </span>
+
+          </div>
+
+          ${!esConfirmado ? `
+            <small class="text-muted">
+              Los precios mostrados son referencias actuales.
+              El total definitivo se calcula al confirmar el pedido.
+            </small>
+          ` : ""}
+
+        </div>
+
+      `;
+
+      contenedor.dataset.cargado = "true";
+
+    } catch (error) {
+
+      console.error("Error al consultar detalles:", error);
+
+      contenedor.innerHTML = `
+        <div class="alert alert-danger m-2">
+          No se pudieron cargar los detalles del pedido.
+          ${escaparHTML(error.message)}
+        </div>
+      `;
+
+    }
+
+  }
+
+  // ==========================================
+  // CARGAR PEDIDOS
+  // ==========================================
+
+  async function cargarPedidos() {
+
+    const el = document.getElementById("tabla-pedidos");
+
+    el.innerHTML = `
+      <div class="p-4 text-center">
+        <div class="spinner-border text-primary"></div>
+        <p class="text-muted mt-2 mb-0">Cargando pedidos...</p>
+      </div>
+    `;
+
+    try {
+
+      const estado = document.getElementById("filtro-estado").value;
+
+      let query = db.collection("pedidos")
+        .orderBy("created_at", "desc");
+
+      if (estado) {
+        query = db.collection("pedidos")
+          .where("estado", "==", estado);
+      }
+
+      const snap = await query.get();
+
+      const repartidores = await listarRepartidores();
+
+      const pedidos = snap.docs.map(d => ({
+        id: d.id,
+        ...d.data()
+      }));
+
+      pedidos.sort((a, b) => {
+        const fechaA = a.created_at?.toMillis?.() || 0;
+        const fechaB = b.created_at?.toMillis?.() || 0;
+        return fechaB - fechaA;
+      });
+
+      if (!pedidos.length) {
+
+        el.innerHTML = `
+          <div class="text-center text-muted p-4">
+            <i class="bi bi-inbox fs-1"></i>
+            <p class="mt-2 mb-0">No hay pedidos para mostrar.</p>
+          </div>
+        `;
+
+        return;
+
+      }
+
+      el.innerHTML = `
+
+        <div class="table-responsive">
+
+          <table class="table mb-0 align-middle table-hover">
+
+            <thead class="table-primary">
+
+              <tr>
+                <th>#</th>
+                <th>Cliente</th>
+                <th>Total</th>
+                <th>Estado</th>
+                <th>Fecha</th>
+                <th>Detalles</th>
+                <th>Repartidor</th>
+                <th>Acción</th>
+              </tr>
+
+            </thead>
+
+            <tbody>
+
+              ${pedidos.map(p => `
+
+                <tr>
+
+                  <td class="fw-bold small">
+                    ${escaparHTML(p.id.slice(0,6).toUpperCase())}
+                  </td>
+
+                  <td>
+                    <small>
+                      ${escaparHTML(
+                        p.cliente_nombre ||
+                        p.cliente_id?.slice(0,10) ||
+                        "—"
+                      )}
+                    </small>
+                  </td>
+
+                  <td class="fw-bold text-primary">
+                    ${p.stock_descontado
+                      ? fmt(p.total || 0)
+                      : "Pendiente"}
+                  </td>
+
+                  <td>
+                    <span class="badge bg-${colorEstado[p.estado] || "secondary"}">
+                      ${escaparHTML(
+                        ETIQUETAS_ESTADO[p.estado] || p.estado
+                      )}
+                    </span>
+                  </td>
+
+                  <td>
+                    <small>
+                      ${p.created_at?.toDate?.()?.toLocaleDateString("es-EC") || "—"}
+                    </small>
+                  </td>
+
+                  <td>
+                    <button
+                      class="btn btn-outline-primary btn-sm"
+                      onclick="verDetalles('${p.id}')">
+
+                      <i class="bi bi-eye"></i>
+                      Ver detalles
+
+                    </button>
+                  </td>
+
+                  <td>
+                    ${p.tipo_entrega === "delivery" &&
+                      ["confirmado", "en_preparacion"].includes(p.estado) ? `
+
+                      <select
+                        class="form-select form-select-sm"
+                        style="min-width:180px"
+                        onchange="asignarRepartidorPedido('${p.id}', this.value)">
+
+                        <option value="">Seleccionar repartidor</option>
+
+                      ${repartidores.map(r => `
+                        <option
+                          value="${r.id}"
+                          ${p.repartidor_id === r.id ? "selected" : ""}>
+                          ${escaparHTML(r.nombre || r.correo || r.id)}
+                        </option>
+                      `).join("")}
+
+    </select>
+
+  ` : p.tipo_entrega === "delivery"
+      ? escaparHTML(p.repartidor_nombre || "Sin asignar")
+      : "No aplica"}
+</td>
+
+                  <td>
+
+                    <select
+                      class="form-select form-select-sm"
+                      style="min-width:160px"
+                      onchange="cambiarEstadoPedido('${p.id}',this.value)">
+
+                      <option value="">— Cambiar estado —</option>
+
+                      ${(TRANSICIONES_VALIDAS[p.estado] || []).map(e => `
+
+                        <option value="${e}">
+                          ${ETIQUETAS_ESTADO[e]}
+                        </option>
+
+                      `).join("")}
+
+                    </select>
+
+                  </td>
+
+                </tr>
+
+                <tr>
+                  <td colspan="8" class="p-0 border-0">
+
+                    <div
+                      id="detalles-${p.id}"
+                      class="d-none p-2">
+                    </div>
+
+                  </td>
+                </tr>
+
+              `).join("")}
+
+            </tbody>
+
+          </table>
+
+        </div>
+
+      `;
+
+    } catch(error) {
+
+      console.error("Error al cargar pedidos:", error);
+
+      el.innerHTML = `
+        <div class="alert alert-danger m-3">
+          No se pudieron cargar los pedidos.
+        </div>
+      `;
+
+    }
+
+  }
+
+  // ==========================================
+  // CAMBIAR ESTADO DEL PEDIDO
+  // ==========================================
+
+  async function cambiarEstadoPedido(pedidoId, nuevoEstado) {
+
+    if (!nuevoEstado) return;
+
+    try {
+
+      const doc = await db.collection("pedidos")
+        .doc(pedidoId)
+        .get();
+
+      if (!doc.exists) {
+
+        mostrarToast("El pedido no existe.", "warning");
+        await cargarPedidos();
+        return;
+
+      }
+
+      const pedido = {
+        id: doc.id,
+        ...doc.data()
+      };
+
+      // --------------------------------------
+      // BLOQUEAR CONFIRMACIÓN SIN VERIFICACIÓN
+      // --------------------------------------
+
+      if (
+        nuevoEstado === "confirmado" &&
+        pedido.forma_pago === "transferencia"
+      ) {
+
+        const transferencia = await obtenerTransferencia(pedidoId);
+
+        if (!transferencia) {
+
+          throw new Error(
+            "No se encontraron los datos de la transferencia. No se puede confirmar el pedido."
+          );
+
+        }
+
+        if (transferencia.estado_verificacion !== "verificada") {
+
+          throw new Error(
+            "Primero debes verificar la transferencia antes de confirmar el pedido."
+          );
+
+        }
+
+      }
+
+      await cambiarEstado(
+        pedidoId,
+        pedido,
+        nuevoEstado,
+        "Estado actualizado por el administrador"
+      );
+
+      mostrarToast("Estado del pedido actualizado correctamente.");
+
+      await cargarPedidos();
+
+    } catch(error) {
+
+      console.error("Error al cambiar estado:", error);
+
+      mostrarToast(
+        "No se pudo cambiar el estado: " + error.message,
+        "danger"
+      );
+
+      await cargarPedidos();
+
+    }
+
+  }
+
+  iniciarPagina();
+
+</script>
+
+</body>
+</html>

@@ -1,0 +1,38 @@
+
+body {
+  background: #f5f7fa;
+}
+
+.navbar {
+  background-color: #174A7E !important;
+}
+
+.btn-success {
+  background-color: #1B5E91;
+  border-color: #1B5E91;
+}
+
+.btn-success:hover {
+  background-color: #123D68;
+  border-color: #123D68;
+}
+
+.text-success {
+  color: #174A7E !important;
+}
+
+.card {
+  border-radius: 10px;
+}
+
+.producto-img {
+  height: 150px;
+  object-fit: cover;
+}
+
+.toast-container {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: 9999;
+}

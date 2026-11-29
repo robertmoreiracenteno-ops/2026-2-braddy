@@ -1,0 +1,661 @@
+
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+
+    <title>Mis entregas — Papelería ULEAM</title>
+
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css" rel="stylesheet">
+
+    <link rel="stylesheet" href="../css/style.css">
+</head>
+
+<body class="bg-light">
+
+    <!-- NAVBAR -->
+
+    <nav class="navbar navbar-dark bg-primary shadow-sm">
+        <div class="container">
+
+            <span class="navbar-brand fw-bold">
+                <i class="bi bi-truck"></i>
+                Papelería ULEAM
+            </span>
+
+            <div class="d-flex align-items-center gap-3 text-white">
+
+                <span>
+                    <i class="bi bi-person-circle"></i>
+                    <span id="usuario-nombre">Repartidor</span>
+                </span>
+
+                <button class="btn btn-outline-light btn-sm"
+                    onclick="cerrarSesion()">
+
+                    <i class="bi bi-box-arrow-right"></i>
+                    Salir
+
+                </button>
+
+            </div>
+
+        </div>
+    </nav>
+
+
+    <!-- CONTENIDO -->
+
+    <main class="container py-4">
+
+        <div class="mb-4">
+
+            <h3 class="fw-bold">
+                <i class="bi bi-box-seam text-primary"></i>
+                Mis entregas
+            </h3>
+
+            <p class="text-muted mb-0">
+                Consulta y administra los pedidos asignados a tu cuenta.
+            </p>
+
+        </div>
+
+
+        <!-- RESUMEN -->
+
+        <div class="row g-3 mb-4">
+
+            <div class="col-md-4">
+
+                <div class="card border-0 shadow-sm p-3">
+
+                    <div class="text-muted small">
+                        Pedidos asignados
+                    </div>
+
+                    <h3 class="fw-bold mb-0" id="total-pedidos">
+                        0
+                    </h3>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-md-4">
+
+                <div class="card border-0 shadow-sm p-3">
+
+                    <div class="text-muted small">
+                        En camino
+                    </div>
+
+                    <h3 class="fw-bold text-primary mb-0" id="total-camino">
+                        0
+                    </h3>
+
+                </div>
+
+            </div>
+
+
+            <div class="col-md-4">
+
+                <div class="card border-0 shadow-sm p-3">
+
+                    <div class="text-muted small">
+                        Entregados
+                    </div>
+
+                    <h3 class="fw-bold text-success mb-0" id="total-entregados">
+                        0
+                    </h3>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- FILTRO -->
+
+        <div class="card border-0 shadow-sm mb-3">
+
+            <div class="card-body">
+
+                <div class="row align-items-center g-2">
+
+                    <div class="col-md-8">
+
+                        <h5 class="fw-bold mb-0">
+                            Lista de pedidos
+                        </h5>
+
+                    </div>
+
+                    <div class="col-md-4">
+
+                        <select id="filtro-estado"
+                            class="form-select"
+                            onchange="mostrarEntregas()">
+
+                            <option value="todos">Todos los pedidos</option>
+                            <option value="en_preparacion">Pendientes de salida</option>
+                            <option value="en_camino">En camino</option>
+                            <option value="entregado">Entregados</option>
+
+                        </select>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- PEDIDOS -->
+
+        <div id="lista-entregas">
+
+            <div class="text-center py-5">
+
+                <div class="spinner-border text-primary"></div>
+
+                <p class="text-muted mt-2">
+                    Cargando entregas...
+                </p>
+
+            </div>
+
+        </div>
+
+    </main>
+
+
+    <!-- MODAL INICIAR ENTREGA -->
+
+    <div class="modal fade" id="modalEntrega" tabindex="-1">
+
+        <div class="modal-dialog modal-dialog-centered">
+
+            <div class="modal-content">
+
+                <div class="modal-header">
+
+                    <h5 class="modal-title fw-bold">
+                        Iniciar entrega
+                    </h5>
+
+                    <button type="button"
+                        class="btn-close"
+                        data-bs-dismiss="modal">
+                    </button>
+
+                </div>
+
+                <div class="modal-body">
+
+                    <p class="text-muted">
+                        Selecciona el tiempo estimado para entregar el pedido.
+                    </p>
+
+                    <label class="form-label fw-semibold">
+                        Tiempo estimado
+                    </label>
+
+                    <select id="tiempo-estimado" class="form-select">
+
+                        <option value="5">5 minutos</option>
+                        <option value="10">10 minutos</option>
+                        <option value="15">15 minutos</option>
+                        <option value="20">20 minutos</option>
+                        <option value="30">30 minutos</option>
+                        <option value="45">45 minutos</option>
+                        <option value="60">60 minutos</option>
+
+                    </select>
+
+                    <input type="hidden" id="pedido-seleccionado">
+
+                </div>
+
+                <div class="modal-footer">
+
+                    <button class="btn btn-secondary"
+                        data-bs-dismiss="modal">
+                        Cancelar
+                    </button>
+
+                    <button class="btn btn-primary"
+                        id="btn-iniciar-entrega"
+                        onclick="confirmarInicioEntrega()">
+
+                        <i class="bi bi-truck"></i>
+                        Iniciar entrega
+
+                    </button>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </div>
+
+
+    <!-- NOTIFICACIONES -->
+
+    <div class="toast-container position-fixed bottom-0 end-0 p-3"></div>
+
+
+    <!-- SCRIPTS -->
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="../js/firebase-config.js"></script>
+    <script src="../js/auth.js"></script>
+    <script src="../js/db.js"></script>
+
+
+    <script>
+
+        let entregas = [];
+        let modalEntrega;
+
+
+        // ==========================================
+        // INICIAR PÁGINA
+        // ==========================================
+
+        async function iniciarPagina() {
+
+            modalEntrega = new bootstrap.Modal(
+                document.getElementById("modalEntrega")
+            );
+
+            await cargarNavbar();
+
+            await cargarEntregas();
+
+        }
+
+
+        // ==========================================
+        // CARGAR ENTREGAS
+        // ==========================================
+
+        async function cargarEntregas() {
+
+            const contenedor = document.getElementById("lista-entregas");
+
+            contenedor.innerHTML = `
+                <div class="text-center py-5">
+                    <div class="spinner-border text-primary"></div>
+                    <p class="text-muted mt-2">Cargando entregas...</p>
+                </div>
+            `;
+
+            try {
+
+                entregas = await listarEntregasRepartidor();
+
+                actualizarResumen();
+
+                mostrarEntregas();
+
+            } catch (error) {
+
+                console.error("Error al cargar entregas:", error);
+
+                contenedor.innerHTML = `
+                    <div class="alert alert-danger">
+                        No se pudieron cargar las entregas:
+                        ${escaparHTML(error.message)}
+                    </div>
+                `;
+
+            }
+
+        }
+
+
+        // ==========================================
+        // RESUMEN
+        // ==========================================
+
+        function actualizarResumen() {
+
+            document.getElementById("total-pedidos").textContent =
+                entregas.length;
+
+            document.getElementById("total-camino").textContent =
+                entregas.filter(p => p.estado === "en_camino").length;
+
+            document.getElementById("total-entregados").textContent =
+                entregas.filter(p => p.estado === "entregado").length;
+
+        }
+
+
+        // ==========================================
+        // MOSTRAR PEDIDOS
+        // ==========================================
+
+        function mostrarEntregas() {
+
+            const contenedor = document.getElementById("lista-entregas");
+
+            const filtro = document.getElementById("filtro-estado").value;
+
+            const pedidos = filtro === "todos"
+                ? entregas
+                : entregas.filter(p => p.estado === filtro);
+
+            if (!pedidos.length) {
+
+                contenedor.innerHTML = `
+                    <div class="card border-0 shadow-sm">
+                        <div class="card-body text-center py-5">
+
+                            <i class="bi bi-inbox text-muted"
+                                style="font-size:3rem"></i>
+
+                            <h5 class="mt-3">
+                                No hay pedidos para mostrar
+                            </h5>
+
+                            <p class="text-muted mb-0">
+                                Los pedidos asignados aparecerán aquí.
+                            </p>
+
+                        </div>
+                    </div>
+                `;
+
+                return;
+
+            }
+
+
+            contenedor.innerHTML = pedidos.map(p => {
+
+                const estado = {
+                    en_preparacion: "Pendiente de salida",
+                    en_camino: "En camino",
+                    entregado: "Entregado"
+                };
+
+                const color = {
+                    en_preparacion: "warning",
+                    en_camino: "primary",
+                    entregado: "success"
+                };
+
+                let boton = "";
+
+                if (p.estado === "en_preparacion") {
+
+                    boton = `
+                        <button class="btn btn-primary btn-sm"
+                            onclick="abrirModalEntrega('${p.id}')">
+
+                            <i class="bi bi-truck"></i>
+                            Iniciar entrega
+
+                        </button>
+                    `;
+
+                } else if (p.estado === "en_camino") {
+
+                    boton = `
+                        <button class="btn btn-success btn-sm"
+                            onclick="finalizarEntrega('${p.id}')">
+
+                            <i class="bi bi-check-circle"></i>
+                            Marcar como entregado
+
+                        </button>
+                    `;
+
+                }
+
+
+                const productos = (p.productos || []).map(item => `
+                    <li>
+                        ${escaparHTML(item.nombre || "Producto")}
+                        × ${Number(item.cantidad || 0)}
+                    </li>
+                `).join("");
+
+
+                return `
+
+                    <div class="card border-0 shadow-sm mb-3">
+
+                        <div class="card-body">
+
+                            <div class="d-flex justify-content-between align-items-start flex-wrap gap-2">
+
+                                <div>
+
+                                    <h5 class="fw-bold mb-1">
+                                        Pedido #${escaparHTML(p.id)}
+                                    </h5>
+
+                                    <span class="badge bg-${color[p.estado] || "secondary"}">
+                                        ${estado[p.estado] || escaparHTML(p.estado)}
+                                    </span>
+
+                                </div>
+
+                                <div>
+                                    ${boton}
+                                </div>
+
+                            </div>
+
+
+                            <hr>
+
+
+                            <div class="row g-3">
+
+                                <div class="col-md-6">
+
+                                    <h6 class="fw-bold">
+                                        <i class="bi bi-person"></i>
+                                        Cliente
+                                    </h6>
+
+                                    <p class="mb-1">
+                                        ${escaparHTML(p.cliente_nombre || "No disponible")}
+                                    </p>
+
+                                    <h6 class="fw-bold mt-3">
+                                        <i class="bi bi-geo-alt"></i>
+                                        Dirección de entrega
+                                    </h6>
+
+                                    <p class="mb-1">
+                                        ${escaparHTML(p.direccion_entrega || "Sin dirección registrada")}
+                                    </p>
+
+                                </div>
+
+
+                                <div class="col-md-6">
+
+                                    <h6 class="fw-bold">
+                                        <i class="bi bi-bag"></i>
+                                        Productos
+                                    </h6>
+
+                                    <ul class="mb-1">
+                                        ${productos || "<li>Sin detalles</li>"}
+                                    </ul>
+
+                                    <h6 class="fw-bold mt-3">
+                                        <i class="bi bi-cash"></i>
+                                        Total del pedido
+                                    </h6>
+
+                                    <p class="fw-bold text-primary mb-0">
+                                        ${fmt(p.total)}
+                                    </p>
+
+                                </div>
+
+                            </div>
+
+
+                            ${p.estado === "en_camino" ? `
+                                <div class="alert alert-primary mt-3 mb-0">
+
+                                    <i class="bi bi-clock"></i>
+
+                                    Tiempo estimado:
+                                    <strong>
+                                        ${Number(p.tiempo_estimado_minutos || 0)}
+                                        minutos
+                                    </strong>
+
+                                </div>
+                            ` : ""}
+
+                        </div>
+
+                    </div>
+
+                `;
+
+            }).join("");
+
+        }
+
+
+        // ==========================================
+        // ABRIR MODAL
+        // ==========================================
+
+        function abrirModalEntrega(pedidoId) {
+
+            document.getElementById("pedido-seleccionado").value =
+                pedidoId;
+
+            document.getElementById("tiempo-estimado").value = "15";
+
+            modalEntrega.show();
+
+        }
+
+
+        // ==========================================
+        // INICIAR ENTREGA
+        // ==========================================
+
+        async function confirmarInicioEntrega() {
+
+            const pedidoId =
+                document.getElementById("pedido-seleccionado").value;
+
+            const minutos =
+                document.getElementById("tiempo-estimado").value;
+
+            const boton =
+                document.getElementById("btn-iniciar-entrega");
+
+            boton.disabled = true;
+
+            try {
+
+                await iniciarEntregaRepartidor(pedidoId, minutos);
+
+                mostrarToast("Entrega iniciada correctamente.");
+
+                modalEntrega.hide();
+
+                await cargarEntregas();
+
+            } catch (error) {
+
+                console.error(error);
+
+                mostrarToast(error.message, "danger");
+
+            } finally {
+
+                boton.disabled = false;
+
+            }
+
+        }
+
+
+        // ==========================================
+        // FINALIZAR ENTREGA
+        // ==========================================
+
+        async function finalizarEntrega(pedidoId) {
+
+            if (!confirm("¿Confirmas que este pedido ya fue entregado al cliente?")) {
+                return;
+            }
+
+            try {
+
+                await marcarPedidoEntregadoRepartidor(pedidoId);
+
+                mostrarToast("Pedido marcado como entregado.");
+
+                await cargarEntregas();
+
+            } catch (error) {
+
+                console.error(error);
+
+                mostrarToast(error.message, "danger");
+
+            }
+
+        }
+
+
+        // ==========================================
+        // UTILIDADES
+        // ==========================================
+
+        function escaparHTML(valor) {
+
+            return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#039;"
+            })[caracter]);
+
+        }
+
+
+        // ==========================================
+        // PROTEGER PÁGINA
+        // ==========================================
+
+        protegerPagina(["repartidor"]);
+
+    </script>
+
+</body>
+</html>
