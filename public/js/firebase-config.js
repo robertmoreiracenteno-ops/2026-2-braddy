@@ -1,10 +1,11 @@
 const firebaseConfig = {
-  apiKey: "AIzaSyDS-q7tZHZH5bUvTRkZrmmbMVYDE8JPrZA",
-  authDomain: "papeleria-uleam.firebaseapp.com",
-  projectId: "papeleria-uleam",
-  storageBucket: "papeleria-uleam.firebasestorage.app",
-  messagingSenderId: "801803435170",
-  appId: "1:801803435170:web:975dec861409ce57cd2bfb"
+  apiKey: "AIzaSyDwqQhl3HJ8dHLMuY4hC72nYDBZlQmhnQI",
+  authDomain: "papeleria-uleam-68cc9.firebaseapp.com",
+  projectId: "papeleria-uleam-68cc9",
+  storageBucket: "papeleria-uleam-68cc9.firebasestorage.app",
+  messagingSenderId: "4927919327",
+  appId: "1:4927919327:web:1636b2b7ff48d60f85056a",
+  measurementId: "G-TGMX12YGDG"
 };
 
 firebase.initializeApp(firebaseConfig);

@@ -131,6 +131,26 @@
             placeholder="Describe las características del producto"></textarea>
         </div>
 
+        <div class="mb-3">
+          <label class="form-label">Imagen del producto</label>
+          <input
+            type="file"
+            id="np-imagen"
+            class="form-control"
+            accept="image/jpeg,image/png,image/webp">
+          <small class="text-muted">
+            Formatos JPG, PNG o WEBP. Máximo 5 MB.
+          </small>
+          <div class="mt-2">
+            <img
+              id="np-preview"
+              src=""
+              alt="Vista previa"
+              style="display:none; max-width:150px; max-height:150px; object-fit:contain;"
+              class="rounded border">
+          </div>
+        </div>
+
       </div>
 
       <div class="modal-footer">
@@ -204,6 +224,28 @@
           <textarea id="ep-desc" class="form-control" rows="3"></textarea>
         </div>
 
+        <div class="mb-3">
+          <label class="form-label">Cambiar imagen del producto</label>
+          <input
+            type="file"
+            id="ep-imagen"
+            class="form-control"
+            accept="image/jpeg,image/png,image/webp">
+          <small class="text-muted">
+             Si no seleccionas otra imagen, se conservará la actual.
+             Máximo 5 MB.
+          </small>
+
+          <div class="mt-2">
+            <img
+              id="ep-preview"
+              src=""
+              alt="Vista previa"
+              style="display:none; max-width:150px; max-height:150px; object-fit:contain;"
+              class="rounded border">
+          </div>
+        </div>
+
       </div>
 
       <div class="modal-footer">
@@ -247,6 +289,93 @@
     })[caracter]);
   }
 
+  // ==========================================
+  // SUBIDA DE IMÁGENES A CLOUDINARY
+  // ==========================================
+  const CLOUDINARY_CLOUD_NAME = "pqgvzuia";
+  const CLOUDINARY_UPLOAD_PRESET = "papeleria_productos";
+
+  function validarImagen(archivo) {
+    if (!archivo) return true;
+    const formatosPermitidos = [
+      "image/jpeg",
+      "image/png",
+      "image/webp"
+    ];
+
+    if (!formatosPermitidos.includes(archivo.type)) {
+      mostrarToast("Selecciona una imagen JPG, PNG o WEBP.", "warning");
+      return false;
+    }
+
+    if (archivo.size > 5 * 1024 * 1024) {
+      mostrarToast("La imagen no puede superar los 5 MB.", "warning");
+      return false;
+    }
+    return true;
+  }
+
+  async function subirImagenCloudinary(archivo) {
+    const url = `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/image/upload`;
+    const datos = new FormData();
+    datos.append("file", archivo);
+    datos.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
+
+    const respuesta = await fetch(url, {
+      method: "POST",
+      body: datos
+    });
+
+    const resultado = await respuesta.json();
+      if (!respuesta.ok) {
+        throw new Error(
+          resultado.error?.message || "Error al subir la imagen."
+        );
+      }
+
+      return resultado.secure_url;
+  }
+
+
+  // ==========================================
+  // VISTA PREVIA DE IMÁGENES
+  // ==========================================
+  function configurarVistaPrevia(inputId, previewId) {
+    
+    const input = document.getElementById(inputId);
+    const preview = document.getElementById(previewId);
+
+    input.addEventListener("change", () => {
+      const archivo = input.files[0];
+
+      if (!archivo) {
+        preview.style.display = "none";
+        preview.src = "";
+        return;
+      }
+
+      if (!validarImagen(archivo)) {
+        input.value = "";
+        preview.style.display = "none";
+        preview.src = "";
+        return;
+      }
+
+      if (preview.dataset.urlTemporal) {
+        URL.revokeObjectURL(preview.dataset.urlTemporal);
+      }
+
+      const urlTemporal = URL.createObjectURL(archivo);
+      preview.src = urlTemporal;
+      preview.dataset.urlTemporal = urlTemporal;
+      preview.style.display = "block";
+    });
+  }
+
+  configurarVistaPrevia("np-imagen", "np-preview");
+  configurarVistaPrevia("ep-imagen", "ep-preview");
+      
+    
   // CONSULTAR PRODUCTOS.
 
   async function cargarProductos() {
@@ -397,6 +526,9 @@
       document.getElementById("np-stock").value
     );
 
+    const archivo = document.getElementById("np-imagen").files[0];
+    if (!validarImagen(archivo)) return;
+
     if (!nombre || !Number.isFinite(precio) || precio <= 0) {
       mostrarToast("Completa correctamente el nombre y el precio.", "warning");
       return;
@@ -409,6 +541,11 @@
 
     try {
 
+      let imagenUrl = "";
+      if (archivo) {
+        imagenUrl = await subirImagenCloudinary(archivo);
+      }
+
       await db.collection("productos").add({
 
         nombre,
@@ -419,6 +556,8 @@
         descripcion: document.getElementById("np-desc").value.trim(),
 
         stock_actual: stock,
+
+        imagen_url: imagenUrl,
 
         activo: true,
 
@@ -438,6 +577,16 @@
 
       document.getElementById("np-stock").value = "0";
       document.getElementById("np-unidad").value = "unidad";
+
+      document.getElementById("np-imagen").value = "";
+      const preview = document.getElementById("np-preview");
+
+      if (preview.dataset.urlTemporal) {
+        URL.revokeObjectURL(preview.dataset.urlTemporal);
+        delete preview.dataset.urlTemporal;
+      }
+      preview.src = "";
+      preview.style.display = "none";
 
       await cargarProductos();
 
@@ -467,6 +616,20 @@
     document.getElementById("ep-stock").value = p.stock_actual ?? 0;
     document.getElementById("ep-desc").value = p.descripcion || "";
 
+    // Limpiar selección anterior de imagen
+    const inputImagen = document.getElementById("ep-imagen");
+    inputImagen.value = "";
+    // Mostrar imagen actual
+    const preview = document.getElementById("ep-preview");
+
+    if (preview.dataset.urlTemporal) {
+      URL.revokeObjectURL(preview.dataset.urlTemporal);
+      delete preview.dataset.urlTemporal;
+    }
+
+    preview.src = p.imagen_url || "";
+    preview.style.display = p.imagen_url ? "block" : "none";
+
     new bootstrap.Modal(
       document.getElementById("modalEditar")
     ).show();
@@ -492,6 +655,15 @@
 
     const descripcion = document.getElementById("ep-desc").value.trim();
 
+    const archivo = document.getElementById("ep-imagen").files[0];
+    if (!validarImagen(archivo)) return;
+    const productoActual = productosAdmin.find(p => p.id === id);
+
+    if (!productoActual) {
+      mostrarToast("No se encontró el producto.", "warning");
+      return;
+    }
+
     if (!nombre || !Number.isFinite(precio) || precio <= 0) {
       mostrarToast("Completa correctamente el nombre y el precio.", "warning");
       return;
@@ -504,13 +676,19 @@
 
     try {
 
+      let imagenUrl = productoActual.imagen_url || "";
+      if (archivo) {
+        imagenUrl = await subirImagenCloudinary(archivo);
+      }
+
       await db.collection("productos").doc(id).update({
 
         nombre,
         precio,
         unidad,
         descripcion,
-        stock_actual: stock
+        stock_actual: stock,
+        imagen_url: imagenUrl
 
       });
 
@@ -519,6 +697,16 @@
       ).hide();
 
       mostrarToast("Producto actualizado correctamente.");
+
+      document.getElementById("ep-imagen").value = "";
+      const preview = document.getElementById("ep-preview");
+      if (preview.dataset.urlTemporal) {
+        URL.revokeObjectURL(preview.dataset.urlTemporal);
+        delete preview.dataset.urlTemporal;
+      }
+
+      preview.src = "";
+      preview.style.display = "none";
 
       await cargarProductos();
 

@@ -94,7 +94,16 @@
   protegerPagina(["cliente", "administrador"]);
 
   let todosLosProductos = [];
-
+    function escaparHTML(valor) {
+      return String(valor ?? "").replace(/[&<>"']/g, caracter => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+      }[caracter]));
+    }
+    
   async function iniciarPagina() {
 
     cargarNavbar();
@@ -144,13 +153,25 @@
         <div class="card h-100 shadow-sm border-0">
 
           ${p.imagen_url
-            ? `<img src="${p.imagen_url}" class="card-img-top producto-img" alt="${p.nombre}">`
-            : `<div class="producto-img bg-light d-flex align-items-center justify-content-center fs-1">📚</div>`
+            ? `<img
+                src="${p.imagen_url}"
+                class="card-img-top producto-img"
+                alt="${escaparHTML(p.nombre)}"
+                loading="lazy"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+
+              <div class="producto-img bg-light align-items-center justify-content-center fs-1"
+                style="display:none">
+                📚
+              </div>`
+            : `<div class="producto-img bg-light d-flex align-items-center justify-content-center fs-1">
+                📚
+              </div>`
           }
 
           <div class="card-body p-2">
 
-            <h6 class="fw-bold mb-1">${p.nombre}</h6>
+            <h6 class="fw-bold mb-1">${escaparHTML(p.nombre)}</h6>
 
             <div class="d-flex align-items-center gap-1">
 
@@ -159,7 +180,7 @@
               </span>
 
               <small class="text-muted">
-                /${p.unidad || "unidad"}
+                /${escaparHTML(p.unidad || "unidad")}
               </small>
 
             </div>
